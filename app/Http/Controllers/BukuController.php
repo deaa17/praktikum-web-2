@@ -6,16 +6,40 @@ use App\Models\Buku;
 use App\Models\Kategori;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 class BukuController extends Controller
 {
-    public function index(): View
+    public function index(Request $request): View|RedirectResponse
     {
-        return view('buku.index', [
-            'bukus' => Buku::with('kategori')->orderBy('id')->get(),
+        $validator = Validator::make($request->only(['cari', 'kategori_id']), [
+            'cari' => ['nullable', 'string', 'max:100'],
+            'kategori_id' => ['nullable', 'integer', 'exists:kategoris,id'],
         ]);
+
+        if ($validator->fails()) {
+            return redirect()->route('buku.index')->withErrors($validator);
+        }
+
+        $filter = $validator->validated();
+        $cari = trim((string) ($filter['cari'] ?? ''));
+        $kategoriId = $filter['kategori_id'] ?? null;
+        $kategoris = Kategori::orderBy('nama')->get();
+
+        $bukus = Buku::with('kategori')
+            ->when($cari !== '', fn ($q) => $q->where('judul', 'like', '%'.$cari.'%'))
+            ->when($kategoriId, fn ($q, $id) => $q->where('kategori_id', $id))
+            ->orderBy('kode')
+            ->get();
+
+        return view('buku.index', compact(
+            'bukus',
+            'kategoris',
+            'cari',
+            'kategoriId'
+        ));
     }
 
     public function create(): View
